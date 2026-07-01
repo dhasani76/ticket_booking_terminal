@@ -1,0 +1,106 @@
+========================================================================
+                      CINEMA TICKET BOOKING SYSTEM
+                             DESIGN DOCUMENT
+========================================================================
+
+1. OVERVIEW & ARCHITECTURE
+------------------------------------------------------------------------
+The Cinema Ticket Booking System is a desktop application built on 
+Object-Oriented Programming (OOP) principles. It enables customers to view
+cinema seats, select an available seat, and purchase a ticket if they have a
+valid credit card with a sufficient balance.
+
+The application adheres to a decoupled architecture separating the User 
+Interfaces from the Core Business Models:
+
+  +------------------+     +------------------+
+  |    main.py       |     |     gui.py       |
+  |  (CLI Terminal)  |     |  (Tkinter GUI)   |
+  +--------+---------+     +--------+---------+
+           |                        |
+           +-----------+------------+
+                       | Imports from
+                       v
+              +------------------+
+              |    models.py     |  <-- Core Business Logic & validation
+              +---+----------+---+
+                  |          |
+      Queries     |          | Queries
+                  v          v
+          +---------+      +---------+
+          |cinema.db|      |banking.db|
+          +---------+      +---------+
+
+
+2. DATA MODELS & SCHEMAS (SQLite)
+------------------------------------------------------------------------
+The application uses two separate SQLite databases to decouple cinema hall 
+operations from customer banking details.
+
+A. cinema.db (Table: Seat)
+   - seat_id (TEXT, Primary Key): Unique alphanumeric seat coordinate (e.g. A3).
+   - taken   (INTEGER): Binary flag (1 if occupied, 0 if available).
+   - price   (REAL): Cost of the seat.
+
+B. banking.db (Table: Card)
+   - type    (TEXT): Card brand (e.g., Visa, Master Card).
+   - number  (TEXT, Primary Key): Credit card number digits.
+   - cvc     (TEXT): 3-digit security code.
+   - holder  (TEXT): Registered name of the card holder.
+   - balance (REAL): Remaining credit limit/balance.
+
+
+3. CLASS DIAGRAM & RESPONSIBILITIES
+------------------------------------------------------------------------
+
+User (models.py)
+  - Attributes:
+    * name (str): Full name of the ticket purchaser.
+  - Methods:
+    * buy_ticket(seat, card) -> str: Coordinates seat selection, payment 
+      validation, DB occupy, and PDF receipt generation.
+
+Seat (models.py)
+  - Attributes:
+    * database (str): Path to 'cinema.db'.
+    * seat_id (str): Coordinate label of the seat (e.g., 'A1').
+  - Methods:
+    * exists() -> bool: Checks database for seat coordinate validity.
+    * get_price() -> float: Retrieves cost of seat.
+    * is_free() -> bool: Checks if 'taken' column equals 0.
+    * occupy(): Sets 'taken = 1' and commits the update.
+
+Card (models.py)
+  - Attributes:
+    * database (str): Path to 'banking.db'.
+    * card_type (str): Card brand.
+    * number (str): Card number.
+    * cvc (str): Security code.
+    * holder (str): Cardholder name.
+  - Methods:
+    * validate(price) -> bool: Validates card credentials and deducts the
+      seat price from the balance, committing updates if successful.
+
+Ticket (models.py)
+  - Attributes:
+    * user (User): The customer booking the ticket.
+    * price (float): Seat price.
+    * seat_number (str): Selected seat identifier.
+    * id (str): Auto-generated unique alphanumeric ticket ID.
+  - Methods:
+    * to_pdf(): Formats and exports a digital ticket receipt to 'ticket.pdf'.
+
+
+4. TRANSACTION EXECUTION FLOW
+------------------------------------------------------------------------
+When a transaction is requested, the system executes the following steps:
+
+  [1. Select]    --> User selects a seat coordinate (e.g. A3) on CLI or GUI.
+  [2. Existence] --> System verifies seat exists in cinema.db.
+  [3. Check]     --> System checks if seat taken = 0.
+  [4. Payment]   --> System queries banking.db to match card number + cvc.
+                     Checks if card balance >= seat price.
+  [5. Deduct]    --> System decrements price from card balance in banking.db.
+  [6. Occupy]    --> System updates seat taken = 1 in cinema.db.
+  [7. Receipt]   --> System compiles data and exports ticket.pdf.
+  [8. Feedback]  --> GUI/CLI displays a successful confirmation message.
